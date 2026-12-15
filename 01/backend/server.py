@@ -15,7 +15,6 @@ CORS(app)
 OUTPUT_DIR = Path("/code/outputs")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-
 client = Client(token=os.environ["MAGIC_HOUR_API_KEY"])
 client_hug = Client_hug("akhaliq/Z-Image-Turbo", token=os.environ["HF_API_KEY"])
 
@@ -23,6 +22,7 @@ client_hug = Client_hug("akhaliq/Z-Image-Turbo", token=os.environ["HF_API_KEY"])
 def generate_hw1_magic():
     payload = request.get_json(silent=True) or {}
     prompt = payload.get("prompt", "A vibrant, fun, and colorful birthday gift card for a 10-year-old boy (white skin, dark hair). Features a playful illustration of a video game controller, glowing stars, and a birthday cake. Digital art style, bright colors, festive atmosphere.")
+
     cost_per_hour = 0.75 # L40S preemptible reference price
     cost_per_second = cost_per_hour / 3600
 
@@ -150,19 +150,16 @@ def health():
     })
 
 
+#experiments with video - 72 points on service
 @app.route("/generate", methods=["POST"])
 def generate():
     image_path, prompt, err = _resolve_local_image()
     if err:
         return jsonify({"error": err}), 400
-
-    # Step 1: upload the local image to Magic Hour, get a file id
     try:
         file_id = client.v1.files.upload_file(str(image_path))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e: 
         return jsonify({"error": f"upload failed: {e}"}), 500
-
-    # Step 2: create the image-to-video job
     try:
         res = client.v1.image_to_video.create(
             style={"prompt": prompt},
@@ -173,17 +170,15 @@ def generate():
             name=f"mediagen1-{uuid.uuid4().hex[:8]}",
             resolution="480p",
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return jsonify({"error": f"create failed: {e}"}), 500
 
     project_id = res.id
-
-    # Step 3: poll until done
-    deadline = time.time() + 600  # wan-2.2 can take a few minutes; be generous
+    deadline = time.time() + 600
     while time.time() < deadline:
         try:
             project = client.v1.video_projects.get(id=project_id)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e: 
             return jsonify({"error": f"poll failed: {e}"}), 500
 
         status = getattr(project, "status", None)
